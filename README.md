@@ -70,7 +70,7 @@ flowchart LR
 ### Step 2: Install Commands, Token, and Plugin
 
 ```bash
-git clone https://github.com/yss-off/zotero-paper-bridge.git
+git clone https://github.com/Shuieng/zotero-paper-bridge.git
 cd zotero-paper-bridge
 
 # Links CLI/helper/MCP commands into ~/.local/bin, generates shared 256-bit token,

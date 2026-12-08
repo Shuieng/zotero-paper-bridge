@@ -69,7 +69,7 @@ flowchart LR
 ### 第 2 步：安装命令、Token 与插件
 
 ```bash
-git clone https://github.com/yss-off/zotero-paper-bridge.git
+git clone https://github.com/Shuieng/zotero-paper-bridge.git
 cd zotero-paper-bridge
 
 # 软链 CLI/助手/MCP 到 ~/.local/bin，生成共享 256-bit Token，初始化本机配置，并自动注册 Antigravity 插件
