@@ -120,9 +120,13 @@ def cmd_serve(args: argparse.Namespace) -> int:
             host=listen_host,
             port=cfg.listen_port,
         )
-        if cfg.listen_port == 0:
-            cfg.listen_port = server.server_address[1]
-        helper_endpoint = f"http://{server.server_address[0]}:{server.server_address[1]}"
+        addr = server.server_address
+        if isinstance(addr, tuple) and len(addr) >= 2:
+            if cfg.listen_port == 0:
+                cfg.listen_port = int(addr[1])
+            helper_endpoint = f"http://{addr[0]}:{addr[1]}"
+        else:
+            helper_endpoint = f"http://{listen_host}:{cfg.listen_port}"
 
     h = engine.health()
     print(
@@ -220,7 +224,8 @@ def cmd_smoke_test(args: argparse.Namespace) -> int:
     if not local_ready:
         print(
             "[WARN] Zotero Local Read API is OFF. Enable: Zotero Settings -> Advanced -> "
-            "'Allow other applications on this computer to communicate with Zotero'.",
+            "'Allow other applications on this computer to communicate with Zotero' "
+            "(prefs.js: extensions.zotero.httpServer.localAPI.enabled = true).",
             file=sys.stderr,
         )
     return 0

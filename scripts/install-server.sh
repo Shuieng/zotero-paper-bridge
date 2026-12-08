@@ -52,7 +52,11 @@ if [[ "${INSTALL_ANTIGRAVITY}" == "yes" ]]; then
   ln -sfn "${SRC_PLUGIN}/plugin.json" "${DST_PLUGIN}/plugin.json"
   ln -sfn "${SRC_PLUGIN}/README.md" "${DST_PLUGIN}/README.md"
   ln -sfn "${SRC_PLUGIN}/assets/logo.svg" "${DST_PLUGIN}/assets/logo.svg"
-  ln -sfn "${SRC_PLUGIN}/skills/zotero-paper-bridge/SKILL.md" "${DST_PLUGIN}/skills/zotero-paper-bridge/SKILL.md"
+  if [[ -f "${SRC_PLUGIN}/skills/zotero-paper-bridge/SKILL.md" ]]; then
+    ln -sfn "${SRC_PLUGIN}/skills/zotero-paper-bridge/SKILL.md" "${DST_PLUGIN}/skills/zotero-paper-bridge/SKILL.md"
+  else
+    rm -f "${DST_PLUGIN}/skills/zotero-paper-bridge/SKILL.md"
+  fi
 
   # Render resolved absolute MCP command path for GUI/systemd Language Server environments
   cat > "${DST_PLUGIN}/mcp_config.json" <<EOF

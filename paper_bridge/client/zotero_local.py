@@ -13,6 +13,7 @@ from typing import Any
 
 from ..common.identifiers import normalize_doi, normalize_title
 from ..common.models import PaperMetadata
+from ..common.security import is_loopback_host
 
 
 class ZoteroError(RuntimeError):
@@ -61,6 +62,14 @@ class ZoteroLocalClient:
     def __init__(self, base_url: str = "http://127.0.0.1:23119", timeout: float = 15.0) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        parsed = urllib.parse.urlparse(self.base_url)
+        host = parsed.hostname or ""
+        # Never route local loopback Zotero traffic through outbound HTTP_PROXY settings.
+        self._opener = (
+            urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            if host and is_loopback_host(host)
+            else None
+        )
         # Remembers items created during this helper's lifetime so manual PDF drops
         # can attach directly to the exact Zotero Connector session without duplication.
         self._sessions_by_key: dict[str, SessionRecord] = {}
@@ -82,7 +91,8 @@ class ZoteroLocalClient:
             req_headers.update(headers)
         req = urllib.request.Request(url, data=body, headers=req_headers, method=method.upper())
         try:
-            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
+            open_fn = self._opener.open if self._opener is not None else urllib.request.urlopen
+            with open_fn(req, timeout=timeout or self.timeout) as resp:
                 return resp.status, resp.read(), dict(resp.headers.items())
         except urllib.error.HTTPError as exc:
             err_body = exc.read()
@@ -164,7 +174,8 @@ class ZoteroLocalClient:
                 for row in rows:
                     if not isinstance(row, dict):
                         continue
-                    data = row.get("data") if isinstance(row.get("data"), dict) else row
+                    raw_data = row.get("data")
+                    data: dict[str, Any] = raw_data if isinstance(raw_data, dict) else row
                     name = str(data.get("name") or "").strip()
                     key = str(row.get("key") or data.get("key") or "").strip() or None
                     if not name:
@@ -257,7 +268,8 @@ class ZoteroLocalClient:
             for row in self._search_local_items(q):
                 if not isinstance(row, dict):
                     continue
-                data = row.get("data") if isinstance(row.get("data"), dict) else row
+                raw_data = row.get("data")
+                data: dict[str, Any] = raw_data if isinstance(raw_data, dict) else row
                 item_type = str(data.get("itemType") or "")
                 if item_type in {"attachment", "note", "annotation"}:
                     continue

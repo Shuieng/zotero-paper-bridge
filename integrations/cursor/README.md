@@ -23,4 +23,4 @@ Replace `<YOUR_HOME>` with your home directory:
 }
 ```
 
-You can also tell Cursor's agent rules to invoke `paper-bridge add` / `paper-bridge batch` (see `integrations/antigravity/zotero/skills/zotero-paper-bridge/SKILL.md` for the full command workflow).
+Run `paper-bridge --help` for ingestion, batch, and offline queue commands.

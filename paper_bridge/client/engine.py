@@ -11,12 +11,13 @@ import shutil
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from ..common.identifiers import parse_identifier
-from ..common.models import Author, IngestRequest, IngestResult, PaperMetadata, ingest_outcome
+from ..common.models import Author, BatchState, IngestRequest, IngestResult, PaperMetadata, ingest_outcome
 from ..common.persistence import atomic_write_text
 from .config import ClientHelperConfig
 from .fetcher import FetchOutcome, TieredPaperFetcher, sanitize_filename
@@ -39,7 +40,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class BatchRecord:
     batch_id: str
-    state: str = "queued"
+    state: BatchState = "queued"
     collection: str | None = None
     tags: list[str] = field(default_factory=list)
     total: int = 0
@@ -55,7 +56,7 @@ class BatchRecord:
     consecutive_ieee_blocks: int = 0
 
     @classmethod
-    def from_file(cls, path: Path) -> "BatchRecord":
+    def from_file(cls, path: Path) -> BatchRecord:
         payload = json.loads(path.read_text(encoding="utf-8"))
         manual_items = []
         for entry in payload.pop("manual_items"):
@@ -440,12 +441,20 @@ class PaperBridgeEngine:
         existing: Any,
         tags: list[str],
     ) -> IngestResult:
-        assert outcome.pdf_bytes is not None
+        if outcome.pdf_bytes is None:
+            return IngestResult(
+                identifier=req.identifier,
+                status="failed",
+                title=meta.title,
+                doi=meta.doi,
+                reason="missing_pdf_bytes",
+            )
+        pdf_bytes = outcome.pdf_bytes
         try:
             if existing is not None:
                 res = self.zotero.attach_pdf_to_existing(
                     existing.item_key,
-                    outcome.pdf_bytes,
+                    pdf_bytes,
                     pdf_filename=outcome.filename or sanitize_filename(meta.title),
                     pdf_url=outcome.pdf_url or meta.canonical_landing_url(),
                     metadata=meta,
@@ -470,7 +479,7 @@ class PaperBridgeEngine:
 
             saved = self.zotero.save_item(
                 meta,
-                pdf_bytes=outcome.pdf_bytes,
+                pdf_bytes=pdf_bytes,
                 pdf_filename=outcome.filename or sanitize_filename(meta.title),
                 pdf_url=outcome.pdf_url or meta.canonical_landing_url(),
                 collection_name=req.collection,

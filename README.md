@@ -149,17 +149,18 @@ Use `paper-bridge queue retry <TASK_ID>` to return a `failed`, `needs_attention`
 ## Academic Compliance & Security
 
 - **Legitimate access only**: `zotero-paper-bridge` is designed solely to organize papers you already have authorized access to via your institution, campus network, or Open Access repositories. It **never** bypasses paywalls, solves CAPTCHAs, spoofs browser fingerprints, or queries unauthorized shadow libraries.
-- **Security architecture**: See [SECURITY.md](SECURITY.md) for the multi-user threat model and defenses.
-- **Troubleshooting**: See [docs/troubleshooting.md](docs/troubleshooting.md) for Zotero 7 Local API setup, custom ports, `SESSION_NOT_FOUND` behavior, and read probes.
+- **Security policy**: See [SECURITY.md](SECURITY.md).
+- **Diagnostics & CLI reference**: Run `paper-bridge --help`, `paper-bridge health --json`, and `paper-bridge-helper smoke-test`.
 
 ---
 
 ## Development & Tests
 
 ```bash
-python3 -m pip install -e ".[dev]" httpx
+python3 -m pip install -e ".[dev]"
 pytest -v
 ruff check .
+mypy paper_bridge
 ```
 
 ## License

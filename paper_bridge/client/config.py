@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-try:
-    import tomllib  # Python 3.11+
-except ModuleNotFoundError:  # pragma: no cover
-    tomllib = None  # type: ignore[assignment]
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # pragma: no cover
+    tomllib = None
 
 
 DEFAULT_CONFIG_TOML = """\
@@ -119,7 +120,7 @@ class ClientHelperConfig:
         return Path.home() / ".paper-bridge"
 
     @classmethod
-    def load(cls, config_dir: Path | None = None) -> "ClientHelperConfig":
+    def load(cls, config_dir: Path | None = None) -> ClientHelperConfig:
         base = (config_dir or cls.default_config_dir()).expanduser()
         cfg_path = base / "config.toml"
         tok_path = base / "token"

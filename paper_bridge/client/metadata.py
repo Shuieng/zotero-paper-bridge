@@ -63,7 +63,8 @@ class MetadataResolver:
             with urllib.request.urlopen(req, timeout=self.timeout, context=self._ssl_context) as resp:
                 return resp.status, resp.read(), resp.geturl()
         except urllib.error.HTTPError as exc:
-            return exc.code, exc.read(), url
+            with exc:
+                return exc.code, exc.read(), url
         except (urllib.error.URLError, OSError):
             return 0, b"", url
 

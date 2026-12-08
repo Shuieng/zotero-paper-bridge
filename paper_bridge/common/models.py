@@ -3,7 +3,35 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from typing import Any, Literal, get_args
+
+IdentifierKind = Literal["doi", "ieee_url", "arxiv", "url", "title"]
+IngestMode = Literal["single", "batch"]
+IngestStatus = Literal[
+    "saved",
+    "already_exists",
+    "attached",
+    "saved_merge_needed",
+    "needs_manual",
+    "ambiguous",
+    "failed",
+    "queued",
+]
+QueueStatus = Literal["pending", "submitted", "done", "failed", "needs_attention"]
+QueueOutcome = Literal["done", "failed", "needs_attention"]
+BatchState = Literal[
+    "queued",
+    "running",
+    "interrupted",
+    "completed",
+    "completed_with_manual",
+    "completed_with_errors",
+]
+
+VALID_INGEST_MODES: frozenset[str] = frozenset(get_args(IngestMode))
+VALID_INGEST_STATUSES: frozenset[str] = frozenset(get_args(IngestStatus))
+VALID_QUEUE_STATUSES: frozenset[str] = frozenset(get_args(QueueStatus))
+VALID_BATCH_STATES: frozenset[str] = frozenset(get_args(BatchState))
 
 
 @dataclass
@@ -22,7 +50,7 @@ class Author:
         return {"creatorType": "author", "name": self.name.strip() or "Unknown"}
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "Author":
+    def from_dict(cls, data: dict[str, Any]) -> Author:
         return cls(
             first_name=str(data.get("first_name") or data.get("firstName") or ""),
             last_name=str(data.get("last_name") or data.get("lastName") or ""),
@@ -33,7 +61,7 @@ class Author:
 @dataclass
 class ParsedIdentifier:
     raw: str
-    kind: str  # doi | ieee_url | arxiv | url | title
+    kind: IdentifierKind
     normalized: str
     doi: str | None = None
     arxiv_id: str | None = None
@@ -130,20 +158,27 @@ class IngestRequest:
     identifier: str
     collection: str | None = None
     tags: list[str] = field(default_factory=list)
-    mode: str = "single"  # single | batch
+    mode: IngestMode = "single"
     wait_for_manual: bool = True
     manual_timeout_sec: int = 300
+
+    def __post_init__(self) -> None:
+        self.identifier = self.identifier.strip()
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "IngestRequest":
+    def from_dict(cls, data: dict[str, Any]) -> IngestRequest:
+        raw_mode = str(data.get("mode", "single"))
+        if raw_mode not in VALID_INGEST_MODES:
+            raise ValueError(f"Invalid ingest mode {raw_mode!r}; expected one of {sorted(VALID_INGEST_MODES)}")
+        mode: IngestMode = "batch" if raw_mode == "batch" else "single"
         return cls(
             identifier=str(data.get("identifier", "")).strip(),
             collection=data.get("collection") or None,
             tags=[str(t).strip() for t in (data.get("tags") or []) if str(t).strip()],
-            mode=str(data.get("mode", "single")),
+            mode=mode,
             wait_for_manual=bool(data.get("wait_for_manual", True)),
             manual_timeout_sec=int(data.get("manual_timeout_sec", 300)),
         )
@@ -152,7 +187,7 @@ class IngestRequest:
 @dataclass
 class IngestResult:
     identifier: str
-    status: str  # saved | already_exists | attached | saved_merge_needed | needs_manual | ambiguous | failed | queued
+    status: IngestStatus
     title: str = ""
     doi: str | None = None
     arxiv_id: str | None = None
@@ -171,7 +206,7 @@ class IngestResult:
         return asdict(self)
 
 
-def ingest_outcome(result: dict[str, Any]) -> str:
+def ingest_outcome(result: dict[str, Any]) -> QueueOutcome:
     """Translate a paper result into the state of an offline queue entry."""
     status = result.get("status")
     if status == "failed":

@@ -8,9 +8,10 @@ import uuid
 from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from ..common.identifiers import parse_identifier
+from ..common.models import VALID_QUEUE_STATUSES, QueueStatus
 from ..common.persistence import atomic_write_text, file_lock
 
 
@@ -21,7 +22,7 @@ class QueueEntry:
     dedup_key: str
     collection: str | None = None
     tags: list[str] = field(default_factory=list)
-    status: str = "pending"  # pending | submitted | done | failed | needs_attention
+    status: QueueStatus = "pending"
     created_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
     attempts: int = 0
@@ -31,14 +32,19 @@ class QueueEntry:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "QueueEntry":
+    def from_dict(cls, data: dict[str, Any]) -> QueueEntry:
+        raw_status = str(data.get("status") or "pending")
+        if raw_status not in VALID_QUEUE_STATUSES:
+            raise ValueError(
+                f"Invalid queue status {raw_status!r}; expected one of {sorted(VALID_QUEUE_STATUSES)}"
+            )
         return cls(
             task_id=str(data["task_id"]),
             identifier=str(data["identifier"]),
             dedup_key=str(data.get("dedup_key") or data["identifier"]),
             collection=data.get("collection") or None,
             tags=list(data.get("tags") or []),
-            status=str(data.get("status") or "pending"),
+            status=cast(QueueStatus, raw_status),
             created_at=float(data.get("created_at") or time.time()),
             updated_at=float(data.get("updated_at") or time.time()),
             attempts=int(data.get("attempts") or 0),
@@ -126,7 +132,7 @@ class OfflineQueueStore:
         return [e for e in self.load_all() if e.status == "pending"]
 
     def update_results(
-        self, updates: dict[str, tuple[str, dict[str, Any]]], *, count_attempt: bool = False
+        self, updates: dict[str, tuple[QueueStatus, dict[str, Any]]], *, count_attempt: bool = False
     ) -> None:
         with file_lock(self.lock_path):
             entries = self._load_all()

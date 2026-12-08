@@ -147,17 +147,18 @@ paper-bridge drain --wait
 ## 学术合规与安全声明
 
 - **仅限合法授权访问**：本工具仅用于整理用户通过所在机构、校园网或合法开放获取渠道本就拥有访问权限的学术文献。项目**严禁且不包含**任何验证码识别、反爬绕过、指纹伪造或盗版文献源。
-- **安全模型**：详见 [SECURITY.md](SECURITY.md)。
-- **常见问题排障**：详见 [docs/troubleshooting.md](docs/troubleshooting.md)（含 Zotero 7 Local API 开启方式、自定义端口、`SESSION_NOT_FOUND` 跨会话限制与读回探针）。
+- **安全政策**：详见 [SECURITY.md](SECURITY.md)。
+- **诊断与命令参考**：运行 `paper-bridge --help`、`paper-bridge health --json` 与 `paper-bridge-helper smoke-test`。
 
 ---
 
 ## 开发与测试
 
 ```bash
-python3 -m pip install -e ".[dev]" httpx
+python3 -m pip install -e ".[dev]"
 pytest -v
 ruff check .
+mypy paper_bridge
 ```
 
 ## 开源协议

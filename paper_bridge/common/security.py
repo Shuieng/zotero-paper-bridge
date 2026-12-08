@@ -109,7 +109,10 @@ def verify_bearer_header(auth_header: str | None, expected_token: str) -> bool:
     parts = auth_header.strip().split(" ", 1)
     if len(parts) != 2 or parts[0].lower() != "bearer":
         return False
-    return hmac.compare_digest(parts[1].strip(), expected_token.strip())
+    return hmac.compare_digest(
+        parts[1].strip().encode("utf-8"),
+        expected_token.strip().encode("utf-8"),
+    )
 
 
 def is_loopback_host(host: str) -> bool:
@@ -128,11 +131,25 @@ def is_safe_http_url(url: str, *, require_academic_host: bool = False) -> bool:
         return False
     if parsed.scheme not in {"http", "https"}:
         return False
-    host = (parsed.hostname or "").lower()
+    host = (parsed.hostname or "").rstrip(".").lower()
     if not host:
         return False
-    if host in {"localhost", "127.0.0.1", "::1"} or host.startswith("127."):
+    if host == "localhost" or host.endswith(".localhost"):
         return False
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        if (
+            ip.is_loopback
+            or ip.is_private
+            or ip.is_link_local
+            or ip.is_unspecified
+            or ip.is_multicast
+            or ip.is_reserved
+        ):
+            return False
     if not require_academic_host:
         return True
     return any(host == suffix or host.endswith("." + suffix) for suffix in ALLOWED_ACADEMIC_SUFFIXES)

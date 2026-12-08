@@ -112,12 +112,12 @@ def parse_identifier(raw: str) -> ParsedIdentifier:
     # 4. Generic HTTP(S) URL (may still contain an embedded DOI)
     if lower.startswith(("http://", "https://")):
         m_doi = DOI_RE.search(text)
-        doi = normalize_doi(m_doi.group(1)) if m_doi else None
+        url_doi: str | None = normalize_doi(m_doi.group(1)) if m_doi else None
         return ParsedIdentifier(
             raw=text,
             kind="url",
-            normalized=f"doi:{doi}" if doi else text,
-            doi=doi,
+            normalized=f"doi:{url_doi}" if url_doi else text,
+            doi=url_doi,
             url=text,
         )
 

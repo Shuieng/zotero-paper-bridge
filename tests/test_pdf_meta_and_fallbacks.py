@@ -68,7 +68,7 @@ def test_extract_pdf_metadata_from_xmp_and_info_dict() -> None:
 
 
 def test_arxiv_resolver_falls_back_to_abs_html_on_429() -> None:
-    sample_abs_html = """<!doctype html><html><head>
+    sample_abs_html = b"""<!doctype html><html><head>
     <meta name="citation_title" content="The Era of 1-bit LLMs: All Large Language Models are in 1.58 Bits" />
     <meta name="citation_author" content="Ma, Shuming" />
     <meta name="citation_author" content="Wei, Furu" />
@@ -76,7 +76,7 @@ def test_arxiv_resolver_falls_back_to_abs_html_on_429() -> None:
     <meta name="citation_arxiv_id" content="2402.17764" />
     </head><body>
     <blockquote class="abstract mathjax"><span class="descriptor">Abstract:</span>Recent research on 1-bit LLMs.</blockquote>
-    </body></html>""".encode("utf-8")
+    </body></html>"""
 
     class StubMetadataResolver(MetadataResolver):
         def _http_get(self, url: str, *, accept: str = "application/json") -> tuple[int, bytes, str]:

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from ..common.identifiers import load_identifiers_from_file
-from ..common.models import ingest_outcome
+from ..common.models import QueueStatus, ingest_outcome
 from ..common.security import ensure_token
 from ..common.transport import HTTPStatusError, TransportError
 from .client import PaperBridgeClient
@@ -370,7 +370,9 @@ def _drain_batches(
 
     dispatches: list[dict[str, Any]] = []
     counts: Counter[str] = Counter()
-    batches = [(*key, group) for key, group in submitted.items()]
+    batches: list[tuple[str, str | None, bool, list[QueueEntry]]] = [
+        (req_id, b_id, rec, group) for (req_id, b_id, rec), group in submitted.items()
+    ]
     batches.extend((f"batch-{uuid.uuid4().hex}", None, durable, group) for group in pending.values())
     for request_id, batch_id, recoverable, group in batches:
         dispatch = {"mode": "batch", "batch_id": batch_id or request_id}
@@ -405,16 +407,17 @@ def _drain_batches(
                 except HTTPStatusError as exc:
                     if not 400 <= exc.status < 500:
                         raise
-                    failure = {**plan, "reason": str(exc), "http_status": exc.status}
+                    http_failure: dict[str, Any] = {**plan, "reason": str(exc), "http_status": exc.status}
                     queue.update_results(
-                        {entry.task_id: ("failed", failure) for entry in group}, count_attempt=not durable,
+                        {entry.task_id: ("failed", http_failure) for entry in group}, count_attempt=not durable,
                     )
                     counts["failed"] += len(group)
                     dispatches.append({**dispatch, "error": str(exc)})
                     continue
-                batch_id = data.get("batch_id")
-                if not batch_id:
+                raw_batch_id = data.get("batch_id")
+                if not raw_batch_id:
                     raise TransportError(f"Missing batch ID after submitting {request_id}")
+                batch_id = str(raw_batch_id)
                 dispatch["batch_id"] = batch_id
                 receipt = {**plan, "batch_id": batch_id}
                 queue.update_results(
@@ -422,6 +425,8 @@ def _drain_batches(
                 )
                 if data.get("state") in FINISHED_BATCH_STATES and "results" not in data:
                     data = client.get_batch(batch_id)
+            if batch_id is None:
+                raise TransportError(f"Missing batch ID for request {request_id}")
             if args.wait and data.get("state") in ACTIVE_BATCH_STATES:
                 data = _wait_for_batch(client, batch_id)
 
@@ -434,9 +439,9 @@ def _drain_batches(
                     results = [result for result in results if result.get("identifier") in remaining]
                 if [result.get("identifier") for result in results] != identifiers:
                     raise TransportError(f"Batch {batch_id} results do not match the queued papers")
-                updates = {
+                updates: dict[str, tuple[QueueStatus, dict[str, Any]]] = {
                     entry.task_id: (ingest_outcome(result), {**result, "batch_id": batch_id})
-                    for entry, result in zip(group, results)
+                    for entry, result in zip(group, results, strict=True)
                 }
                 queue.update_results(updates)
                 counts.update(status for status, _ in updates.values())
@@ -460,16 +465,16 @@ def _drain_batches(
             continue
         results = {result.get("manual_task_id"): result for result in data.get("results", [])
                    if result.get("manual_task_id")}
-        updates = {}
+        updates_manual: dict[str, tuple[QueueStatus, dict[str, Any]]] = {}
         for entry in group:
             previous = entry.last_result or {}
             result = results.get(previous.get("manual_task_id"), previous)
             status = ingest_outcome(result)
             counts[status] += 1
             if result != previous:
-                updates[entry.task_id] = (status, {**result, "batch_id": batch_id})
-        if updates:
-            queue.update_results(updates)
+                updates_manual[entry.task_id] = (status, {**result, "batch_id": batch_id})
+        if updates_manual:
+            queue.update_results(updates_manual)
 
     needs_attention = counts["failed"] + counts["needs_attention"] + counts["errors"]
     if needs_attention:
@@ -493,7 +498,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--show-token", action="store_true", help="Print the Bearer token to stdout")
     p_init.set_defaults(func=cmd_init)
 
-    p_health = sub.add_parser("health", help="Check local helper daemon, Zotero 7, and offline queue status")
+    p_health = sub.add_parser(
+        "health",
+        help="Check local helper daemon, Zotero 7, and offline queue status",
+        description=(
+            "Check helper reachability, Zotero 7, offline queue, and optional probes. "
+            "Always prints valid JSON to stdout when --json is set, exiting 1 if unhealthy or any probe fails."
+        ),
+    )
     p_health.add_argument("--json", action="store_true")
     p_health.add_argument("--fulltext-key", help="Probe a known indexed attachment via the private Zotero read socket")
     p_health.add_argument("--webdav-file-url", help="Probe a known existing WebDAV file")
@@ -506,7 +518,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_cols.add_argument("--json", action="store_true")
     p_cols.set_defaults(func=cmd_collections)
 
-    p_add = sub.add_parser("add", help="Download and ingest a single paper (auto-queues if helper/Zotero is offline)")
+    p_add = sub.add_parser(
+        "add",
+        help="Download and ingest a single paper (auto-queues if helper/Zotero is offline)",
+        description=(
+            "Ingest one paper. Prefer canonical DOIs, IEEE URLs, or arXiv IDs over bare titles. "
+            "Check both status and pdf_attached in JSON output; exits 1 on status=failed."
+        ),
+    )
     p_add.add_argument("identifier", help="DOI, IEEE/arXiv URL, arXiv ID, or paper title")
     p_add.add_argument("--collection", default=None, help="Target Zotero collection name")
     p_add.add_argument("--tag", action="append", default=[], help="Extra Zotero tag (repeatable)")
@@ -516,7 +535,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_add.add_argument("--json", action="store_true")
     p_add.set_defaults(func=cmd_add)
 
-    p_batch = sub.add_parser("batch", help="Ingest multiple papers from .bib file, text list, or CLI args")
+    p_batch = sub.add_parser(
+        "batch",
+        help="Ingest multiple papers from .bib file, text list, or CLI args",
+        description=(
+            "Run a serial batch with polite jitter and an IEEE circuit breaker. "
+            "With --wait, exits 1 when state=completed_with_errors; "
+            "for completed_with_manual, drop PDFs in ~/Downloads/paper-bridge-inbox and run scan-inbox."
+        ),
+    )
     p_batch.add_argument("inputs", nargs="+", help="Paths to .bib/.txt files or raw identifiers")
     p_batch.add_argument("--collection", default=None)
     p_batch.add_argument("--tag", action="append", default=[])

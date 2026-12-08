@@ -18,10 +18,4 @@ command = "<YOUR_HOME>/.local/bin/zotero-mcp-paper-bridge"
 ZOTERO_LOCAL = "true"
 ```
 
-## 3. (Optional) Add the Skill to Codex
-
-```bash
-mkdir -p ~/.codex/skills/zotero-paper-bridge
-ln -sfn "$(pwd)/integrations/antigravity/zotero/skills/zotero-paper-bridge/SKILL.md" \
-  ~/.codex/skills/zotero-paper-bridge/SKILL.md
-```
+Run `paper-bridge --help` for ingestion, batch, and offline queue commands.

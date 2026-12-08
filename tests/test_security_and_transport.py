@@ -23,7 +23,12 @@ from paper_bridge.client.server import build_helper_http_server
 from paper_bridge.client.zotero_local import ZoteroError
 from paper_bridge.client.zotero_ro_proxy import build_readonly_proxy_server
 from paper_bridge.common import security, transport
-from paper_bridge.common.security import build_ssl_context, ensure_token, is_safe_http_url, verify_bearer_header
+from paper_bridge.common.security import (
+    build_ssl_context,
+    ensure_token,
+    is_safe_http_url,
+    verify_bearer_header,
+)
 from paper_bridge.common.transport import HTTPStatusError, TransportError, request_json
 from paper_bridge.server import client as server_client
 from paper_bridge.server.config import ServerConfig
@@ -45,6 +50,7 @@ def test_token_permissions_and_verification(tmp_path: Path) -> None:
     assert verify_bearer_header(f"Bearer {token}", token) is True
     assert verify_bearer_header(f"bearer {token}", token) is True
     assert verify_bearer_header("Bearer wrong-token", token) is False
+    assert verify_bearer_header("Bearer café-non-ascii", token) is False
     assert verify_bearer_header(None, token) is False
     assert verify_bearer_header(token, token) is False
 
@@ -54,8 +60,43 @@ def test_url_allowlist() -> None:
     assert is_safe_http_url("https://arxiv.org/pdf/2401.12345.pdf", require_academic_host=True)
     assert not is_safe_http_url("https://evil.example.com/payload.pdf", require_academic_host=True)
     assert not is_safe_http_url("http://127.0.0.1:18765/health", require_academic_host=False)
+    assert not is_safe_http_url("http://localhost:23119/api/users/0/items", require_academic_host=False)
+    assert not is_safe_http_url("http://sub.localhost/secret", require_academic_host=False)
+    assert not is_safe_http_url("http://[::1]:23119/api", require_academic_host=False)
+    assert not is_safe_http_url("http://[0:0:0:0:0:0:0:1]:23119/api", require_academic_host=False)
+    assert not is_safe_http_url("http://0.0.0.0:18765/health", require_academic_host=False)
+    assert not is_safe_http_url("http://169.254.169.254/latest/meta-data/", require_academic_host=False)
+    assert not is_safe_http_url("http://10.0.0.1/internal", require_academic_host=False)
+    assert not is_safe_http_url("http://192.168.1.1/admin", require_academic_host=False)
     assert not is_safe_http_url("file:///etc/passwd", require_academic_host=False)
     assert not is_safe_http_url("javascript:alert(1)", require_academic_host=False)
+
+
+def test_build_ssl_context_enforces_strict_verification() -> None:
+    ctx = build_ssl_context()
+    assert ctx.verify_mode == ssl.CERT_REQUIRED
+    assert ctx.check_hostname is True
+
+
+def test_manual_checklist_uses_ephemeral_nonce_and_never_exposes_master_token(tmp_path: Path) -> None:
+    cfg = ClientHelperConfig.load(tmp_path / "client_cfg")
+    cfg.zotero_base_url = "http://127.0.0.1:1"
+    cfg.listen_socket = None
+    cfg.ensure_initialized()
+    master_token = "master-secret-token-should-never-appear-in-html"
+    engine = PaperBridgeEngine(cfg, sleep_fn=lambda _: None)
+    submitted = engine.submit_batch(["10.1109/test.1"], delay_range_sec=(0.0, 0.0))
+    batch_id = submitted["batch_id"]
+    record = engine._batches[batch_id]
+
+    code_bad, _ = engine.render_manual_page(batch_id, "wrong-nonce")
+    assert code_bad == 403
+    code_ok, html_body = engine.render_manual_page(batch_id, record.local_nonce)
+    assert code_ok == 200
+    assert record.local_nonce in html_body
+    assert master_token not in html_body
+    assert engine.verify_batch_nonce(batch_id, record.local_nonce) is True
+    assert engine.verify_batch_nonce(batch_id, "wrong-nonce") is False
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.5"])

@@ -77,7 +77,7 @@ def test_mcp_bridge_client_headers_and_socket_reconnect() -> None:
 
                 def do_GET(self) -> None:  # noqa: N802
                     seen_headers.append(self.headers.get("Zotero-API-Version"))
-                    body = f'{{"generation":"{tag}"}}'.encode("utf-8")
+                    body = f'{{"generation":"{tag}"}}'.encode()
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json")
                     self.send_header("Content-Length", str(len(body)))

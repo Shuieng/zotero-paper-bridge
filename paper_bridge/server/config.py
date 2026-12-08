@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-try:
+if sys.version_info >= (3, 11):
     import tomllib
-except ModuleNotFoundError:  # pragma: no cover
-    tomllib = None  # type: ignore[assignment]
+else:  # pragma: no cover
+    tomllib = None
 
 
 DEFAULT_SERVER_CONFIG_TOML = """\
@@ -73,7 +74,7 @@ class ServerConfig:
         config_dir: Path | None = None,
         data_dir: Path | None = None,
         run_dir: Path | None = None,
-    ) -> "ServerConfig":
+    ) -> ServerConfig:
         c_dir = (
             config_dir
             or Path(os.environ.get("PAPER_BRIDGE_CONFIG_DIR") or "~/.config/paper-bridge")

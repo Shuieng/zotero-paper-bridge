@@ -375,3 +375,17 @@ def test_zotero_readonly_proxy_unix_socket() -> None:
             srv.shutdown()
             srv.server_close()
         assert not sock_path.exists()
+
+
+def test_zotero_local_client_bypasses_http_proxy_for_loopback(monkeypatch: pytest.MonkeyPatch) -> None:
+    state = MockZoteroState()
+    srv, base_url = start_mock_zotero(state)
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:1")
+    try:
+        client = ZoteroLocalClient(base_url)
+        assert client.ping() is True
+        assert client.local_api_ready() is True
+    finally:
+        srv.shutdown()
+        srv.server_close()

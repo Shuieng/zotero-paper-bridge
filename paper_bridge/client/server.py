@@ -225,8 +225,9 @@ def build_helper_http_server(
                 return
 
             if path == "/v1/inbox/scan":
-                batch_id = body.get("batch_id") or None
-                self._send_json(200, engine.scan_inbox_and_attach(batch_id=batch_id))
+                raw_batch_id = body.get("batch_id")
+                scan_batch_id = str(raw_batch_id) if raw_batch_id else None
+                self._send_json(200, engine.scan_inbox_and_attach(batch_id=scan_batch_id))
                 return
 
             self._send_json(404, {"error": "not_found", "path": path})
