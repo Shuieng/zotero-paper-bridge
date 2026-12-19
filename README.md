@@ -92,7 +92,7 @@ Verify connectivity to Zotero:
 paper-bridge-helper smoke-test
 ```
 
-### Step 3: Start the Local Helper Daemon (`systemd --user` recommended)
+### Step 3: Start the Local Helper Daemon (`systemd --user` / macOS `launchd`)
 
 For interactive testing:
 
@@ -100,13 +100,23 @@ For interactive testing:
 paper-bridge-helper serve --no-browser
 ```
 
-For 24/7 background operation:
+For 24/7 background operation on **Linux (`systemd --user`)** (configured with `UMask=0077`, `Nice=10`, `IOSchedulingClass=idle`, and `TimerSlackNSec=500ms` for low-power background scheduling):
 
 ```bash
 mkdir -p ~/.config/systemd/user
 cp scripts/paper-bridge-helper.service.example ~/.config/systemd/user/paper-bridge-helper.service
 systemctl --user daemon-reload
 systemctl --user enable --now paper-bridge-helper.service
+```
+
+For background operation on **macOS (`launchd` LaunchAgent)** (configured with `ProcessType=Background`, `LowPriorityBackgroundIO=true`, and `Umask=0077` so macOS schedules the idle daemon on Efficiency cores with timer coalescing):
+
+```bash
+mkdir -p ~/Library/LaunchAgents ~/Library/Logs
+sed "s|__HOME__|${HOME}|g" scripts/com.shuieng.paper-bridge-helper.plist.example \
+  > ~/Library/LaunchAgents/com.shuieng.paper-bridge-helper.plist
+plutil -lint ~/Library/LaunchAgents/com.shuieng.paper-bridge-helper.plist
+launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/com.shuieng.paper-bridge-helper.plist
 ```
 
 Now use `paper-bridge` from any shell or AI agent:

@@ -5,6 +5,9 @@ After=network-online.target
 [Service]
 Type=simple
 UMask=0077
+Nice=10
+IOSchedulingClass=idle
+TimerSlackNSec=500ms
 Environment=SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 ExecStart=%h/.local/bin/paper-bridge-helper serve --no-browser
 Restart=on-failure

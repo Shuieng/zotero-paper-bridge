@@ -90,7 +90,7 @@ zotero_base_url = "http://127.0.0.1:23137"
 paper-bridge-helper smoke-test
 ```
 
-### 第 3 步：启动本机守护进程（推荐 `systemd --user` 常驻）
+### 第 3 步：启动本机守护进程（Linux `systemd --user` / macOS `launchd`）
 
 前台调试启动：
 
@@ -98,13 +98,23 @@ paper-bridge-helper smoke-test
 paper-bridge-helper serve --no-browser
 ```
 
-24 小时常驻运行：
+**Linux 24 小时常驻**（模板内置 `UMask=0077`、`Nice=10`、`IOSchedulingClass=idle` 与 `TimerSlackNSec=500ms` 后台低优先级调度与定时器合并）：
 
 ```bash
 mkdir -p ~/.config/systemd/user
 cp scripts/paper-bridge-helper.service.example ~/.config/systemd/user/paper-bridge-helper.service
 systemctl --user daemon-reload
 systemctl --user enable --now paper-bridge-helper.service
+```
+
+**macOS 后台常驻（LaunchAgent）**（模板内置 `ProcessType=Background`、`LowPriorityBackgroundIO=true` 与 `Umask=0077`，由系统调度到能效核并启用定时器合并）：
+
+```bash
+mkdir -p ~/Library/LaunchAgents ~/Library/Logs
+sed "s|__HOME__|${HOME}|g" scripts/com.shuieng.paper-bridge-helper.plist.example \
+  > ~/Library/LaunchAgents/com.shuieng.paper-bridge-helper.plist
+plutil -lint ~/Library/LaunchAgents/com.shuieng.paper-bridge-helper.plist
+launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/com.shuieng.paper-bridge-helper.plist
 ```
 
 随后即可在终端或任意 AI 助手中使用：

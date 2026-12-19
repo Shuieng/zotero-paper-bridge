@@ -80,4 +80,5 @@ echo "  1. Enable Local API in local Zotero 7 (Settings -> Advanced -> Allow oth
 echo "  2. Set zotero_base_url in ~/.paper-bridge/config.toml if Zotero uses a custom port."
 echo "  3. Verify Zotero access: paper-bridge-helper smoke-test"
 echo "  4. Start the local helper daemon: paper-bridge-helper serve --no-browser"
-echo "     (or install scripts/paper-bridge-helper.service.example into ~/.config/systemd/user/)"
+echo "     (Linux: install scripts/paper-bridge-helper.service.example into ~/.config/systemd/user/;"
+echo "      macOS: render scripts/com.shuieng.paper-bridge-helper.plist.example into ~/Library/LaunchAgents/)"

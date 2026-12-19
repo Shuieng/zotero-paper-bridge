@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import importlib
 import json
+import plistlib
 import re
 import sys
 from pathlib import Path
@@ -267,3 +268,19 @@ def test_cli_help_documents_core_contracts() -> None:
     assert "always prints valid json" in choices["health"].format_help().lower()
     assert "pdf_attached" in choices["add"].format_help()
     assert "completed_with_errors" in choices["batch"].format_help()
+
+
+def test_background_daemon_templates_are_hardened_and_low_power() -> None:
+    """Verify Linux systemd and macOS LaunchAgent templates keep 0077 umask and low-power directives."""
+    systemd_text = (ROOT / "scripts" / "paper-bridge-helper.service.example").read_text(encoding="utf-8")
+    for expected in ("UMask=0077", "Nice=10", "IOSchedulingClass=idle", "TimerSlackNSec=500ms"):
+        assert expected in systemd_text, f"Missing {expected!r} in systemd service template"
+
+    plist_path = ROOT / "scripts" / "com.shuieng.paper-bridge-helper.plist.example"
+    plist_data = plistlib.loads(plist_path.read_bytes())
+    assert plist_data["Label"] == "com.shuieng.paper-bridge-helper"
+    assert plist_data["RunAtLoad"] is True
+    assert plist_data["KeepAlive"] is True
+    assert plist_data["ProcessType"] == "Background"
+    assert plist_data["LowPriorityBackgroundIO"] is True
+    assert plist_data["Umask"] == 0o077
